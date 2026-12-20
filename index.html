@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><title>薬品在庫</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1f6f4a">
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--tx:#1d2420;--mu:#68716b;--ln:#dde2dc;--pr:#1f6f4a;--prt:#fff;--out:#b5472f;--in:#1f6f4a;--adj:#8a6a00}
+@media(prefers-color-scheme:dark){:root{--bg:#171b18;--card:#212622;--tx:#e8ece8;--mu:#9aa49d;--ln:#343b36;--pr:#4aa579;--prt:#0d1410;--out:#e58a74;--in:#6cc59a;--adj:#e0c25a}}
+*{box-sizing:border-box}body{margin:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 14px 2px;font-weight:700;font-size:18px}
+#st{font-size:13px;font-weight:400;color:var(--mu)}#st.w{color:var(--out)}
+nav{display:flex;gap:6px;padding:8px 12px}nav button{flex:1;padding:10px 0;border:1px solid var(--ln);background:var(--card);color:var(--tx);border-radius:10px;font-size:15px}
+nav button.on{background:var(--pr);color:var(--prt);border-color:var(--pr);font-weight:700}
+main{padding:0 12px 40px;max-width:720px;margin:0 auto}
+[hidden]{display:none!important}.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px;margin:8px 0}
+label{display:block;font-size:13px;color:var(--mu);margin:8px 0 0}
+input,select{width:100%;font-size:17px;padding:10px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--tx);margin-top:3px}
+.seg{display:flex;gap:6px;margin-top:10px}.seg button{flex:1;padding:11px 0;font-size:16px;border:2px solid var(--ln);background:var(--card);color:var(--tx);border-radius:10px}
+.seg .out.on{border-color:var(--out);color:var(--out);font-weight:700}.seg .in.on{border-color:var(--in);color:var(--in);font-weight:700}.seg .adj.on{border-color:var(--adj);color:var(--adj);font-weight:700}
+.cur{font-size:22px;font-weight:700;margin-top:8px}.pv{min-height:24px;margin:8px 0;color:var(--mu)}.pv.w{color:var(--out)}.pv.ok{color:var(--in)}
+.pri{width:100%;padding:13px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:var(--pr);color:var(--prt)}
+.sm{padding:6px 10px;font-size:13px;border:1px solid var(--ln);background:var(--card);color:var(--mu);border-radius:8px}.sm.arm{color:var(--out);border-color:var(--out)}
+h3{margin:16px 4px 4px;font-size:15px;color:var(--mu)}.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sub{font-size:13px;color:var(--mu)}.o{color:var(--out)}.i{color:var(--in)}.a{color:var(--adj)}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:5px 6px;border-bottom:1px solid var(--ln);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+.sc{overflow-x:auto}.sc td:first-child,.sc th:first-child{position:sticky;left:0;background:var(--card)}.it{cursor:pointer}.cat{font-size:12px;color:var(--mu);margin:14px 4px 0}
+.vendor-title{font-size:22px;font-weight:700;margin:8px 0}.vendor-note{padding:10px;border:1px solid var(--ln);border-radius:8px;color:var(--mu);margin:10px 0}.qr-link{overflow-wrap:anywhere;font-size:12px}#vresult{min-height:24px;margin-top:10px}.review-row{align-items:flex-start}.checkline{display:flex;align-items:center;gap:8px}.checkline input{width:auto;margin:0}.statusbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.vendor-form input,.vendor-form select{min-height:44px}button:disabled{opacity:.5;cursor:not-allowed}.warning{color:var(--out)} #authbar{padding:4px 12px} #pending{padding:0 12px;max-width:720px;margin:auto}
+</style></head><body>
+<header><span id="title">薬品在庫（TEST）</span><span id="st"></span></header><div id="authbar"></div><div id="pending"></div><nav id="nav"></nav><main id="M"></main>
+<script>
+const GAS_URL='https://script.google.com/macros/s/AKfycby6qi7VKCiURDlhDhtxLVYGaNNivrydaustam1-X3X1ukr2o-wAjLSa_yE3uGsJBMr3/exec
+'; // TEST用GASの /exec URL のみ設定
+const TN={in:'入庫',out:'出庫',adj:'調整'},CATS=['消毒剤','殺虫剤','発泡・拡散','ビタミン・生菌剤','除草剤','その他'];
+const LS=localStorage,ld=(k,d)=>{try{return JSON.parse(LS.getItem(k))||d}catch(e){return d}},sv=(k,v)=>LS.setItem(k,JSON.stringify(v));
+const r2=n=>Math.round(n*100)/100,pad=n=>String(n).padStart(2,'0'),$=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+const AUTH_TTL=7*24*3600000, TOKEN_KEY='yk_qr_test_v2_token', REMEMBER_KEY='yk_qr_test_v2_remember';
+const qrId=()=>{const m=location.hash.match(/^#out=([A-Za-z0-9_-]{8,100})$/);return m?m[1]:''};
+let lastAuth=0,remember=false,withdrawn=[],appCached=false;
+const isVendor=()=>user?.role==='vendor';
+const authCurrent=()=>!!user&&lastAuth>0&&Date.now()<=lastAuth+AUTH_TTL&&(!user.expiresAt||Date.now()<Date.parse(user.expiresAt));
+const canUse=()=>sessionReady&&authCurrent();
+const activeItem=id=>ctx.items.find(i=>i.itemId===id);
+const groupOf=i=>i.group||'薬品';
+let ctx={items:[],logs:[]},Q=[],user=null,token="",key="",editId="",rejected=null,sessionReady=false,tab='in',sel='',typ='out',mo=today().slice(0,7),yr=+today().slice(0,4),open={},busy=0;
+const dl=e=>e.t==='out'?-e.a:e.a,find=n=>ctx.items.find(i=>i.n===n);
+const items=()=>ctx.items.slice().sort((a,b)=>CATS.indexOf(a.c)-CATS.indexOf(b.c)||a.o-b.o);
+const stk=(L,n,f)=>{const it=find(n);return r2((it?it.b:0)+L.filter(e=>e.i===n&&(!f||f(e))).reduce((s,e)=>s+dl(e),0))};
+// キューは操作順に適用。修正は確定操作が入るまでは原本を変更しない。
+function eff(){let L=ctx.logs.map(e=>({...e}));
+ for(const o of Q){
+  if(rejected&&o.id===rejected.id)break;
+  if(o.op==='confirm'){const e=L.find(e=>e.id===o.target);if(e){e.review='確認送信待ち';e.reviewer=user?.name||''}continue}
+  if(o.op!=='void'&&L.some(e=>e.id===o.id))continue; // 応答喪失後の再送
+  let original=null;
+  if(o.op==='void'||o.op==='edit'){const k=L.findIndex(e=>e.id===o.target);if(k<0)continue;original=L[k];L.splice(k,1)}
+  if(o.op==='void')continue;
+  const a=o.t==='adj'?r2(o.act-stk(L,o.i)):o.a;
+  L.push({id:o.id,d:o.d,i:o.i,t:o.t,a,act:o.act,n:o.n,p:1,ts:o.ts,who:user?.name||'',dest:o.dest??original?.dest??'',vendor:original?.vendor||'',review:original?.vendor?'未確認':'',occurred:original?.occurred||''});
+ }return L}
+const cur=n=>stk(eff(),n);
+function nav(){
+ if(isVendor()){$('nav').innerHTML='';return}
+ const tabs=[['in','入出庫'],['m','月'],['y','年']];
+ if(user?.role==='operator')tabs.push(['review','確認'],['qr','QR']);
+ $('nav').innerHTML=tabs.map(t=>`<button class="${t[0]===tab?'on':''}" onclick="editId='';tab='${t[0]}';nav();tab==='in'?buildIn():rd()">${t[1]}${t[0]==='review'&&reviewCount()?' '+reviewCount():''}</button>`).join('')
+}
+function arm(b,f){if(b.classList.contains('arm')){f();return}const o=b.textContent;b.classList.add('arm');b.textContent='もう一度';setTimeout(()=>{b.classList.remove('arm');b.textContent=o},3000)}
+function msg(t,w){$('st').textContent=(Q.length?'未送信'+Q.length+'件　':'')+t;$('st').className=w?'w':''}
+/* 入出庫 */
+function buildIn(){$('M').innerHTML=`<div class="card"><label>薬品<select id="s"></select></label><div class="cur" id="c"></div><div class="seg" id="sg"></div>
+<label>日付<input type="date" id="d" value="${today()}"></label><label id="al">量<input id="q" type="number" inputmode="decimal" step="any" min="0"></label>
+<label id="destlabel" hidden>投入先<input id="dest" maxlength="100"></label><label>メモ（任意）<input id="nt" maxlength="500"></label><label>入力者<span id="wk"></span></label><div class="pv" id="pv"></div>
+<div id="editbox"></div><button class="pri" id="save" onclick="rec()">記録する</button></div><h3>最近の記録</h3><div id="rc"></div>`;
+ $('s').onchange=e=>{sel=e.target.value;pv();$('c').textContent=cu();destUI()};$('q').oninput=pv;ri()}
+const cu=()=>{const it=find(sel);return it?'現在庫 '+cur(sel)+' '+it.u:''};
+function rw(){const b=$('wk');if(b)b.innerHTML='<input id="who" readonly value="'+esc(user?.name||'')+'">'}
+function editUI(){if(!$('save'))return;$('save').disabled=!canUse()||user?.role!=='operator';$('save').textContent=editId?'修正を確定する':'記録する';$('editbox').innerHTML=editId?'<div class="sub">修正中：確定するまで元の記録は維持されます。 <button class="sm" onclick="abortEdit()">修正をやめる</button></div>':''}
+function destUI(){if($('destlabel'))$('destlabel').hidden=typ!=='out'||groupOf(find(sel)||{})!=='添加物'}
+function ri(){if(tab!=='in'||!$('s'))return;rw();editUI();const a=items();if(!find(sel))sel=a[0]?a[0].n:'';let h='',c='';
+ a.forEach(i=>{if(i.c!==c){if(c)h+='</optgroup>';h+=`<optgroup label="${esc(i.c)}">`;c=i.c}h+=`<option value="${esc(i.n)}" ${i.n===sel?'selected':''}>${esc(i.n)}${groupOf(i)==='添加物'?'［添加物］':''}　${cur(i.n)}${esc(i.u)}</option>`});
+ $('s').innerHTML=h+(c?'</optgroup>':'');$('sg').innerHTML=['out','in','adj'].map(t=>`<button class="${t} ${t===typ?'on':''}" onclick="typ='${t}';ri()">${TN[t]}</button>`).join('');
+ $('al').firstChild.textContent=typ==='adj'?'実在庫（数えた量）':'量';$('c').textContent=cu();destUI();pv();
+ const rc=eff().sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,15);
+ $('rc').innerHTML=rc.map(e=>{const x=find(e.i);if(!x||! /^[A-Za-z0-9_-]{8,100}$/.test(e.id))return'';return`<div class="card row"><div><b>${esc(x.n)}</b> <span class="${e.t==='out'?'o':e.t==='in'?'i':'a'}">${TN[e.t]} ${e.t==='adj'&&e.a>0?'+':''}${e.a}${esc(x.u)}</span>${e.p?' <span class="sub">未送信</span>':''}<div class="sub">${esc(e.d)}${e.n?'　'+esc(e.n):''}${e.dest?'　投入先：'+esc(e.dest):''}${e.vendor?'　業者：'+esc(e.vendor)+'　'+esc(e.review):''}</div></div><div><button class="sm" ${user?.role==='operator'?'':'disabled'} onclick="redo('${esc(e.id)}')">修正</button> <button class="sm" ${user?.role==='operator'?'':'disabled'} onclick="arm(this,()=>cancel('${e.id}'))">取消</button></div></div>`}).join('')||'<div class="sub">記録がありません</div>'}
+function calc(){const it=find(sel),q=parseFloat($('q').value);if(!it||isNaN(q)||q<0)return null;const old=editId?eff().find(e=>e.id===editId):null;const c=r2(cur(sel)-(old&&old.i===sel?dl(old):0));
+ if(typ==='adj')return{it,c,n:r2(q),d:r2(q-c)};const d=typ==='in'?q:-q;return{it,c,d:r2(d),n:r2(c+d)}}
+function pv(){const p=$('pv');if(!p)return;const r=calc();p.className='pv';if(!r){p.textContent='';return}
+ if(typ==='adj'){p.textContent=r.d?`帳簿 ${r.c} → 実在庫 ${r.n}（差 ${r.d>0?'+':''}${r.d}）`:'差はありません';return}
+ p.textContent=`記録後の在庫：${r.c} → ${r.n} ${r.it.u}`;if(r.n<0){p.className='pv w';p.textContent+='　※在庫を超えています。先に調整入力で合わせてください'}}
+function persist(nextQ=Q,nextCtx=ctx,nextReject=rejected,nextUser=user,nextAuth=lastAuth,nextWithdrawn=withdrawn){
+ if(!key)throw Error('未認証');
+ // 同じキーに一括保存。キューと取得済み履歴の不一致を防ぐ。
+ sv(key,{ctx:nextCtx,Q:nextQ,rejected:nextReject,user:nextUser,lastAuth:nextAuth,withdrawn:nextWithdrawn});
+ Q=nextQ;ctx=nextCtx;rejected=nextReject;user=nextUser;lastAuth=nextAuth;withdrawn=nextWithdrawn;
+}
+function uid(){return crypto.randomUUID()}
+function enlist(o){try{persist([...Q,o]);return true}catch(e){alert('端末への保存に失敗しました。記録内容を保持し、再試行してください。');return false}}
+function rec(){const r=calc(),p=$('pv');if(!canUse()||user?.role!=='operator')return;if(rejected){alert('先に同期拒否された操作を確認してください');return}if(!r||!Number.isFinite(Number($('q').value))||Number($('q').value)>1e9||Math.abs(Number($('q').value)-r2(Number($('q').value)))>1e-7){p.className='pv w';p.textContent='量を入力してください';return}
+ if(typ==='adj'&&!r.d&&!editId)return;
+ if(typ!=='adj'&&r.d===0){p.textContent='0より大きい数量を入力してください';return}
+ if(r.n<0){p.className='pv w';p.textContent='在庫を超えています。先に棚卸調整をしてください';return}
+ if(editId&&!eff().some(e=>e.id===editId)){p.textContent='元の記録が変更済みです。修正を中止してください';return}
+ if(!$('d').value){p.textContent='日付を入力してください';return}const old=editId?eff().find(e=>e.id===editId):null;if(old?.vendor&&(typ!=='out'||groupOf(find(sel))!=='添加物'||!$('dest').value.trim())){p.textContent='業者記録は添加物の出庫・投入先として修正してください';return}const target=editId, o={op:target?'edit':'add',id:uid(),target,d:$('d').value||today(),i:sel,t:typ,a:typ==='adj'?null:Math.abs(r.d),act:typ==='adj'?r.n:null,n:$('nt').value.trim(),dest:$('destlabel').hidden?'':$('dest').value.trim(),ts:Date.now()};
+ if(!enlist(o))return;
+ editId='';$('q').value='';$('nt').value='';$('dest').value='';ri();p.className='pv ok';p.textContent='端末に保存しました（同期待ち）';msg('');showPending();sync()
+}
+function cancel(id){if(!canUse()||user?.role!=='operator'||rejected)return;if(enlist({op:'void',id:uid(),target:id,ts:Date.now()})){if(editId===id)editId='';msg('');rr();showPending();sync()}}
+function redo(id){if(!canUse()||user?.role!=='operator')return;const e=eff().find(x=>x.id===id);if(!e)return;editId=id;sel=e.i;typ=e.t;ri();$('s').value=sel;$('d').value=e.d;$('nt').value=e.n||'';$('dest').value=e.dest||'';$('q').value=e.t==='adj'?(e.act??r2(cur(e.i))):e.a;pv()}
+function abortEdit(){editId='';$('q').value='';$('nt').value='';ri()}
+/* 月・年（手元のデータで計算＝オフラインでも見られる） */
+function toggleMonth(idx){const it=items()[idx];if(it){open[it.n]=!open[it.n];rd()}}
+function vM(){const a=mo+'-01',z=mo+'-31',L=eff();let h=`<div class="card"><label>表示する月<input type="month" value="${mo}" onchange="mo=this.value||mo;rd()"></label></div>`,c='';
+ items().forEach((it,idx)=>{if(it.c!==c){c=it.c;h+=`<div class="cat">${esc(c)}</div>`}
+  const es=L.filter(e=>e.i===it.n&&e.d>=a&&e.d<=z).sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:0),s0=stk(L,it.n,e=>e.d<a),sm=t=>r2(es.filter(e=>e.t===t).reduce((s,e)=>s+e.a,0));
+  h+=`<div class="card it" onclick="toggleMonth(${idx})"><div class="row"><b>${esc(it.n)}${groupOf(it)==='添加物'?'［添加物］':''}</b><b>${stk(L,it.n,e=>e.d<=z)}${esc(it.u)}</b></div>
+<div class="sub">前月末 ${s0}　<span class="i">入 ${sm('in')}</span>　<span class="o">出 ${sm('out')}</span>　<span class="a">調整 ${sm('adj')}</span>　${es.length}件</div>`;
+  if(open[it.n]){let b=s0;h+='<table style="margin-top:8px"><tr><th>日</th><th>区分</th><th>量</th><th>在庫</th></tr>'+(es.map(e=>{b=r2(b+dl(e));return`<tr><td>${+e.d.slice(8)}日${e.n?' <span class="sub">'+esc(e.n)+'</span>':''}</td><td class="${e.t==='out'?'o':e.t==='in'?'i':'a'}">${TN[e.t]}</td><td>${e.t==='adj'&&e.a>0?'+':''}${e.a}</td><td>${b}</td></tr>`}).join('')||'<tr><td colspan="4" class="sub">この月の記録なし</td></tr>')+'</table>'}
+  h+='</div>'});return h}
+function vY(){const y=String(yr),L=eff();let h=`<div class="card"><label>表示する年<input type="number" value="${yr}" onchange="yr=+this.value||yr;rd()"></label></div><div class="card sc"><table><tr><th>薬品</th>`;
+ for(let m=1;m<=12;m++)h+=`<th>${m}月</th>`;h+='<th>出庫計</th><th>入庫計</th><th>年末残</th></tr>';
+ items().forEach(it=>{const es=L.filter(e=>e.i===it.n&&e.d.slice(0,4)===y),s=(t,f)=>r2(es.filter(e=>e.t===t&&f(e)).reduce((x,e)=>x+e.a,0));h+=`<tr><td>${esc(it.n)}${groupOf(it)==='添加物'?'［添加物］':''}</td>`;
+  for(let m=1;m<=12;m++){const v=s('out',e=>+e.d.slice(5,7)===m);h+=`<td class="${v?'o':'sub'}">${v||'・'}</td>`}
+  h+=`<td>${s('out',()=>1)}</td><td>${s('in',()=>1)}</td><td><b>${stk(L,it.n,e=>e.d<=y+'-12-31')}</b></td></tr>`});return h+'</table></div>'}
+function reviewCount(){return eff().filter(e=>e.vendor&&e.review==='未確認').length}
+function renderReview(){
+ const es=eff().filter(e=>e.vendor&&/^[A-Za-z0-9_-]{8,100}$/.test(e.id)&&['未確認','確認送信待ち'].includes(e.review));
+ return '<h3>業者入力の確認（在庫には送信成功時に反映済み）</h3>'+es.map(e=>`<div class="card row review-row"><div><b>${esc(e.i)}</b> <span class="o">出庫 ${e.a}${esc(find(e.i)?.u||'')}</span><div class="sub">${esc(e.d)}　${esc(e.vendor)}　投入先：${esc(e.dest)}<br>${esc(e.occurred)}${e.n?'　'+esc(e.n):''}</div></div><div><button class="sm" ${e.review!=='未確認'||!canUse()||rejected?'disabled':''} onclick="confirmVendor('${esc(e.id)}')">${e.review==='未確認'?'確認済にする':'送信待ち'}</button> <button class="sm" onclick="editVendor('${esc(e.id)}')">修正</button></div></div>`).join('')+(!es.length?'<div class="card sub">未確認の記録はありません</div>':'');
+}
+function editVendor(id){tab='in';nav();buildIn();redo(id)}
+function confirmVendor(id){if(!canUse()||user?.role!=='operator'||rejected||!eff().some(e=>e.id===id&&e.vendor&&e.review==='未確認'))return;if(enlist({op:'confirm',id:uid(),target:id,ts:Date.now()})){rr();showPending();sync()}}
+function qrLink(id){return new URL('index.html#out='+id,location.href).href}
+function csvCell(v){let t=String(v??'');if(/^[=+@\-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'}
+function downloadText(filename,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function qrCsv(){
+ if(!canUse()||user?.role!=='operator')return;
+ const rows=[['品目名','管理区分','保管場所','QR品目ID','URL'],...items().filter(i=>i.itemId).map(i=>[i.n,groupOf(i),i.place,i.itemId,qrLink(i.itemId)])];
+ downloadText('薬品QR一覧.csv','\ufeff'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8');
+}
+function renderQr(){
+ return '<div class="card"><b>品目別QRコード用リンク</b><p class="sub">薬品・添加物の品目IDを表示します。QRに認証情報は含めません。CSVを保存し、同梱のラベル作成スクリプトで印刷できます。</p><button class="pri" onclick="qrCsv()">QR一覧CSVを保存</button></div>'+items().filter(i=>i.itemId).map(i=>`<div class="card"><b>${esc(i.n)}</b><div class="sub">${esc(groupOf(i))}　${esc(i.place||'')}</div><div class="qr-link">${esc(i.itemId)}</div><a class="qr-link" href="${esc(qrLink(i.itemId))}">出庫画面を開く</a></div>`).join('');
+}
+function rd(){$('M').innerHTML=tab==='m'?vM():tab==='review'?renderReview():tab==='qr'?renderQr():vY()}
+function routeQr(){
+ const id=qrId();if(!id||!sessionReady||isVendor())return;
+ const it=activeItem(id);if(!it){msg('QR品目が無効または未登録',1);return}
+ tab='in';sel=it.n;typ='out';editId='';nav();buildIn();
+ // 同じ品目で作業を続けてもフォームを毎回再初期化しない。
+ history.replaceState(null,'',location.pathname+location.search);
+}
+function buildVendor(){
+ $('nav').innerHTML='';
+ $('M').innerHTML=`<div class="card vendor-form"><div class="vendor-title">添加物 出庫・投入</div>
+ <div class="sub">担当：${esc(user?.name||'')}</div><div id="vqr" class="vendor-note"></div>
+ <label>添加物<select id="vi"></select></label><label>投入先（鶏舎・タンク等）<input id="vdest" maxlength="100" required placeholder="例：3A"></label>
+ <label>投入数量 <span id="vu"></span><input id="vq" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+ <label>備考（任意）<input id="vn" maxlength="500"></label><p class="sub">作業日時は登録時に端末から記録します。</p>
+ <button class="pri" id="vsave" onclick="vendorRec()">投入を記録する</button><div id="vresult" role="status" class="sub"></div></div>
+ <div class="card"><div id="offlineHelp" class="sub"></div><button class="sm" onclick="sync(true)">送信・更新</button></div>`;
+ $('vi').onchange=()=>{vendorRefresh(false)};vendorRefresh(true);
+}
+function vendorRefresh(applyQR=false){
+ if(!$('vi'))return;
+ const previous=$('vi').value,id=qrId(),matched=id&&activeItem(id);
+ let wanted=applyQR&&id?(matched?id:''):previous;
+ // QRがあるが許可対象でない場合は選ばず、意図的な手動選択を促す
+ if(!wanted&&!id&&ctx.items.length===1)wanted=ctx.items[0].itemId;
+ $('vi').innerHTML='<option value="">添加物を選択</option>'+ctx.items.map(i=>`<option value="${esc(i.itemId)}">${esc(i.n)}${i.place?'（'+esc(i.place)+'）':''}</option>`).join('');
+ $('vi').value=wanted;
+ $('vqr').textContent=id?(matched?'QR読取品目：'+matched.n:'このQRは担当外または無効です。許可済み品目を手動で選択してください。'):'QRを読み取るか、担当する添加物を選択してください。';
+ const it=activeItem($('vi').value);$('vu').textContent=it?'（'+it.u+'）':'';
+ $('vsave').disabled=!canUse()||!it||!!rejected;
+ $('offlineHelp').textContent=(appCached?'オフライン準備済み。':'オフライン準備を確認できません。電波がある場所で画面を開いてください。')+' 作業後は未送信0件を確認してください。';
+}
+function vendorRec(){
+ if(!canUse()||!isVendor()||rejected)return;
+ const it=activeItem($('vi').value), raw=$('vq').value,a=Number(raw),dest=$('vdest').value.trim(),n=$('vn').value.trim(),msgEl=$('vresult');
+ if(!it||!dest||!raw||!Number.isFinite(a)||a<=0||a>1e9||Math.abs(r2(a)-a)>1e-7){msgEl.textContent='品目、投入先、数量（正の数・小数2桁まで）を確認してください。';return}
+ const occurred=new Date().toISOString(),o={op:'add',id:uid(),itemId:it.itemId,i:it.n,t:'out',d:new Date(Date.parse(occurred)+9*3600000).toISOString().slice(0,10),a,act:null,dest,n,occurred,ts:Date.now()};
+ if(!enlist(o))return;
+ $('vq').value='';$('vn').value='';msgEl.textContent='端末に保存しました。サーバー送信状況を確認してください。';msg('端末保存（未送信）');showPending();sync();
+}
+function renderHome(){nav();if(isVendor())buildVendor();else{tab='in';buildIn();routeQr()}}
+function rr(){if(!sessionReady)return;if(isVendor()){if(!$('vi'))buildVendor();else vendorRefresh()}else{nav();tab==='in'?ri():rd()}}
+/* 同期・ログイン */
+function normalize(c){if(!c||!Array.isArray(c.items)||!Array.isArray(c.logs))throw Error('応答形式不正');const map={'入庫':'in','出庫':'out','調整':'adj',in:'in',out:'out',adj:'adj'};
+ return {...c,logs:c.logs.map(e=>{const t=map[e.t];if(!t||!Number.isFinite(e.a))throw Error('出納区分不正');return {...e,t}})};
+}
+function showPending(){
+ const el=$('pending');if(!sessionReady||(!Q.length&&!withdrawn.length)){el.innerHTML='';return}
+ el.innerHTML='<details class="card" '+(rejected?'open':'')+'><summary>未送信 '+Q.length+'件'+(rejected?'（要確認）':'')+'</summary>'+
+ (rejected?'<p class="warning">'+esc(rejected.err)+'</p>':'')+
+ Q.map(o=>'<div class="sub">'+esc(o.op==='edit'?'修正':o.op==='void'?'取消':o.op==='confirm'?'業者記録確認':TN[o.t])+' '+esc(o.i||o.target||'')+' '+esc(o.d||'')+' '+esc(o.t==='adj'?o.act:(o.a??''))+(o.dest?'　'+esc(o.dest):'')+'</div>').join('')+
+ '<button class="sm" onclick="sync(true)">再送・更新</button> <button class="sm" onclick="exportPending()">端末記録を控える</button> '+(rejected?'<button class="sm" onclick="discardRejected()">社員確認後に取り下げる</button>':'')+(withdrawn.length?'<p class="sub">取り下げ済みの控え '+withdrawn.length+'件（端末内）</p>':'')+'</details>';
+}
+function exportPending(){downloadText('未送信・取下げ記録.json',JSON.stringify({user:user?.name,unsent:Q,withdrawn},null,2),'application/json')}
+function discardRejected(){if(busy||!rejected||!confirm('サーバーに保存されていない拒否記録を取り下げます。社員が内容を確認し、記録を控えましたか？'))return;
+ const id=rejected.id,record=Q.find(o=>o.id===id);if(!record)return;
+ try{persist(Q.filter(o=>o.id!==id),ctx,null,user,lastAuth,[...withdrawn,{...record,reason:rejected.err,withdrawnAt:new Date().toISOString()}]);rr();showPending();sync()}catch(e){alert('保存失敗：未送信を維持しました')}
+}
+function showAuth(){const b=$('authbar');
+ $('title').textContent=isVendor()?'添加物出庫（TEST）':'薬品在庫（TEST）';
+ b.innerHTML=sessionReady?'<div class="row"><span class="sub">'+esc(user?.name||'')+'（'+(user?.role==='viewer'?'閲覧':isVendor()?'業者':'社員')+'）</span><div class="statusbar"><button class="sm" onclick="sync(true)">更新</button><button class="sm" onclick="logout()">ログアウト</button></div></div>':
+ '<div class="card"><label>個人アクセスコード<input type="password" id="access" autocomplete="off" placeholder="管理者発行の64文字コード"></label><label class="checkline"><input type="checkbox" id="remember" checked>個人端末に7日間の利用情報を保存</label><button class="pri" onclick="login()">ログイン</button><div id="authmsg" class="sub"></div></div>';
+ $('nav').hidden=!sessionReady||isVendor();$('M').hidden=!sessionReady;
+}
+function storeToken(){
+ sessionStorage.setItem(TOKEN_KEY,token);
+ if(remember)LS.setItem(REMEMBER_KEY,token);else LS.removeItem(REMEMBER_KEY);
+}
+function clearToken(){sessionStorage.removeItem(TOKEN_KEY);LS.removeItem(REMEMBER_KEY)}
+async function login(val){
+ const automatic=typeof val==='string', t=(automatic?val:$('access').value).trim();
+ if(!/^[a-f0-9]{64}$/i.test(t)){if($('authmsg'))$('authmsg').textContent='アクセスコードを確認してください';return}
+ if(!GAS_URL){if($('authmsg'))$('authmsg').textContent='TEST接続先が未設定です（導入手順参照）';return}
+ const rem=automatic?LS.getItem(REMEMBER_KEY)===t:!!$('remember')?.checked;
+ const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))).map(x=>x.toString(16).padStart(2,'0')).join('');
+ if(busy)return;const nextKey='yk_qr_test_v2:'+h;
+ if(key&&key!==nextKey&&Q.length){if($('authmsg'))$('authmsg').textContent='未送信があるため同じアクセスコードで再認証してください';return}
+ token=t;key=nextKey;remember=rem;ctx={items:[],logs:[]};Q=[];withdrawn=[];rejected=null;user=null;sessionReady=false;editId='';lastAuth=0;
+ let saved;
+ try{const raw=LS.getItem(key);saved=raw?JSON.parse(raw):null;if(saved&&(!Array.isArray(saved.Q)||!saved.ctx))throw Error('invalid cache')}
+ catch(e){token='';if($('authmsg'))$('authmsg').textContent='端末データの読み込みに失敗しました。ブラウザデータを消去せず管理者へ連絡してください。';return}
+ if(saved){ctx=normalize(saved.ctx);Q=saved.Q||[];rejected=saved.rejected||null;user=saved.user;lastAuth=Number(saved.lastAuth)||0;withdrawn=saved.withdrawn||[];sessionReady=authCurrent();}
+ if(sessionReady){storeToken();showAuth();renderHome();showPending();msg('端末データ（同期待ちの場合あり）',!navigator.onLine)}
+ await sync(true);
+}
+function logout(){
+ if(busy||Q.length){alert('同期待ちの操作があるためログアウトできません。先に同期してください。');return}
+ if(withdrawn.length&&!confirm('取り下げ記録の控えは保存しましたか？ ログアウトすると端末の控えを消去します。'))return;
+ clearToken();if(key)LS.removeItem(key);token='';key='';ctx={items:[],logs:[]};user=null;sessionReady=false;editId='';lastAuth=0;withdrawn=[];showAuth();showPending();msg('');
+}
+function expireIfNeeded(){if(sessionReady&&!canUse()){sessionReady=false;showAuth();showPending();msg('認証期限切れ：未送信保持',1)}}
+async function sync(manual=false){
+ if(busy||!token)return;
+ expireIfNeeded();
+ if(!navigator.onLine){msg('オフライン（未送信保持）',1);if(!sessionReady&&$('authmsg'))$('authmsg').textContent='初回・認証期限切れはオンラインでログインしてください。未送信は保持します';return}
+ busy=1;msg('同期中…');
+ try{
+  const ops=Q.slice(0,20),r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({token,act:'sync',ops}),redirect:'follow',cache:'no-store',signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(45000):undefined}),j=await r.json();
+  if(!j.ok){if(j.err==='auth'){sessionReady=false;clearToken();token='';showAuth();persist(Q,ctx,rejected,null,0);if($('authmsg'))$('authmsg').textContent='認証失敗：同じコードで再認証してください。未送信は端末に保持しています';}throw Error(j.err)}
+  if(j.env!=='TEST'||!j.user||!Array.isArray(j.res))throw Error('テスト環境以外の応答を拒否しました');
+  const c=normalize(j.ctx);
+  if(j.user.role==='vendor'&&(c.logs.length||c.items.some(i=>i.group!=='添加物'||'b' in i||!i.itemId)))throw Error('業者向け応答形式不正');
+  const oldRole=user?.role,sent=new Set(ops.map(o=>o.id)),ack=new Set(j.res.filter(x=>x.ok===true&&sent.has(x.id)).map(x=>x.id));
+  const bad=j.res.find(x=>x.ok===false&&sent.has(x.id));
+  persist(Q.filter(o=>!ack.has(o.id)),c,bad||null,j.user,Date.now());
+  const was=sessionReady;sessionReady=true;storeToken();
+  if(!was||oldRole!==user.role){showAuth();renderHome()}
+  if(isVendor()&&ack.size&&$('vresult'))$('vresult').textContent=Q.length?'一部送信済み。残りの未送信をご確認ください。':'送信完了（未送信0件・社員の確認待ち）';
+  msg(bad?'同期拒否：要確認':(Q.length?'同期済み':'未送信0件・同期済み')+' '+new Date().toTimeString().slice(0,5),!!bad);
+ }catch(e){msg('同期失敗（未送信保持）',1);if(!sessionReady&&$('authmsg')&&!$('authmsg').textContent)$('authmsg').textContent='接続・認証を確認してください';}
+ finally{busy=0;rr();showPending()}
+}
+addEventListener('online',()=>sync());addEventListener('offline',()=>{msg('オフライン（端末保存）',1);rr()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){expireIfNeeded();sync()}});
+setInterval(()=>{expireIfNeeded();sync()},60000);
+addEventListener('hashchange',()=>{if(!sessionReady)return;if(isVendor())vendorRefresh(true);else routeQr()});
+if('serviceWorker' in navigator){
+ navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(async()=>{const c=await caches.match(new URL('index.html',location.href).href.split('#')[0].split('?')[0]);appCached=!!c;if(isVendor())vendorRefresh()}).catch(()=>{appCached=false});
+}
+function boot(){nav();buildIn();showAuth();msg('');const t=sessionStorage.getItem(TOKEN_KEY)||LS.getItem(REMEMBER_KEY);if(t)login(t)}
+// 同じURLの複数タブで同じキューを上書きしない。未対応端末では1画面のみ使用する。
+if(navigator.locks){navigator.locks.request('yakuhin-qr-test-v2-tab',{ifAvailable:true},async lock=>{if(!lock){$('M').textContent='別のタブで使用中です。先に閉じてください。';$('nav').hidden=true;return}boot();await new Promise(()=>{})})}else boot();
+</script></body></html>
