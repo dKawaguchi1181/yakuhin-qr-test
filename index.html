@@ -27,8 +27,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:5px 6px;b
 </style></head><body>
 <header><span id="title">薬品在庫（TEST）</span><span id="st"></span></header><div id="authbar"></div><div id="pending"></div><nav id="nav"></nav><main id="M"></main>
 <script>
-const GAS_URL='https://script.google.com/macros/s/AKfycby6qi7VKCiURDlhDhtxLVYGaNNivrydaustam1-X3X1ukr2o-wAjLSa_yE3uGsJBMr3/exec
-'; // TEST用GASの /exec URL のみ設定
+const GAS_URL='https://script.google.com/macros/s/AKfycby6qi7VKCiURDlhDhtxLVYGaNNivrydaustam1-X3X1ukr2o-wAjLSa_yE3uGsJBMr3/exec'; // TEST用GASの /exec URL のみ設定
 const TN={in:'入庫',out:'出庫',adj:'調整'},CATS=['消毒剤','殺虫剤','発泡・拡散','ビタミン・生菌剤','除草剤','その他'];
 const LS=localStorage,ld=(k,d)=>{try{return JSON.parse(LS.getItem(k))||d}catch(e){return d}},sv=(k,v)=>LS.setItem(k,JSON.stringify(v));
 const r2=n=>Math.round(n*100)/100,pad=n=>String(n).padStart(2,'0'),$=id=>document.getElementById(id);
